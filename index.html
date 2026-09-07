@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF ⇄ 画像 コンバーター</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{
+  --bg:#f7f7f5; --panel:#fff; --ink:#1c1c1a; --muted:#6b6b66;
+  --line:#e2e2dd; --accent:#c2410c; --accent-ink:#fff; --drop:#fff8f4;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#17171a; --panel:#202024; --ink:#eceae6; --muted:#9b9b95;
+  --line:#33333a; --accent:#f97316; --accent-ink:#17171a; --drop:#2a221c;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:20px;margin:0 0 4px;letter-spacing:.02em}
+.sub{color:var(--muted);font-size:13px;margin:0 0 24px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:44px 20px;text-align:center;
+  cursor:pointer;transition:.15s;background:var(--panel)}
+#drop.over{border-color:var(--accent);background:var(--drop)}
+#drop b{display:block;font-size:16px;margin-bottom:6px}
+#drop span{color:var(--muted);font-size:13px}
+ul#files{list-style:none;margin:14px 0 0;padding:0;max-height:220px;overflow:auto}
+ul#files li{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+ul#files li .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul#files li .sz{color:var(--muted);font-variant-numeric:tabular-nums}
+ul#files li button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0 4px}
+.row{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:flex-start;margin-bottom:14px}
+.row:last-child{margin-bottom:0}
+label.f{display:flex;flex-direction:column;min-width:180px;flex:1}
+label.f .lab{font-size:12px;color:var(--muted);height:18px;line-height:18px}
+label.f .v{font-size:13px;font-weight:600;color:var(--ink);height:22px;line-height:22px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+label.f > select,label.f > input{margin-top:2px}
+select,input[type=number]{font:inherit;font-size:14px;height:36px;padding:0 9px;
+  border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+input[type=range]{width:100%;accent-color:var(--accent);height:36px}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;font:inherit;padding:10px 8px;border:1px solid var(--line);border-radius:9px;
+  background:var(--panel);color:var(--ink);cursor:pointer;text-align:center;line-height:1.35}
+.seg button b{display:block;font-size:13px;font-weight:600}
+.seg button i{display:block;font-size:11px;font-style:normal;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.seg button[aria-pressed=true] i{color:var(--accent-ink);opacity:.8}
+.ttl{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;
+  color:var(--muted);text-transform:uppercase;margin:0 0 9px}
+.ttl em{font-style:normal;font-weight:400;text-transform:none;letter-spacing:0;font-size:11px}
+.ttl .badge{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:600;font-size:11px;
+  color:var(--accent)}
+.ttl .badge button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--muted);
+  border-radius:6px;padding:2px 7px;margin-left:6px;cursor:pointer}
+hr.sep{border:0;border-top:1px solid var(--line);margin:18px 0}
+label.f.off{opacity:.4;pointer-events:none}
+#go{width:100%;font:inherit;font-size:15px;font-weight:600;padding:13px;border:0;border-radius:10px;
+  background:var(--accent);color:var(--accent-ink);cursor:pointer}
+#go:disabled{opacity:.4;cursor:default}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:12px 0 8px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.stats{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);
+  font-variant-numeric:tabular-nums;gap:10px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+a.dl{display:inline-block;margin-top:12px;padding:11px 18px;background:var(--accent);
+  color:var(--accent-ink);border-radius:10px;text-decoration:none;font-weight:600;font-size:14px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>PDF ⇄ 画像 コンバーター</h1>
+<p class="sub">ブラウザ内だけで変換します。ファイルはアップロードされません。</p>
+
+<div id="drop">
+  <b>ここにドロップ / クリックして選択</b>
+  <span>PDF → 画像、画像（複数）→ 1つのPDF</span>
+  <input id="picker" type="file" multiple accept="application/pdf,image/*" class="hidden">
+  <ul id="files"></ul>
+  <p id="notice" class="hint hidden" style="color:var(--accent)"></p>
+</div>
+
+<div class="panel hidden" id="opts">
+  <div class="ttl">プリセット <em>選ぶと下の詳細設定がまとめて変わります</em></div>
+  <div class="seg" id="preset">
+    <button data-p="lossless" aria-pressed="true"><b>無劣化</b><i>最高品質・容量大</i></button>
+    <button data-p="balanced" aria-pressed="false"><b>バランス</b><i>おすすめ</i></button>
+    <button data-p="small" aria-pressed="false"><b>サイズ優先</b><i>軽量・粗い</i></button>
+  </div>
+
+  <hr class="sep">
+
+  <div class="ttl">詳細設定 <em>ここを触ると「カスタム」になります</em>
+    <span class="badge hidden" id="custbadge">カスタム<button id="resetp">プリセットに戻す</button></span>
+  </div>
+
+  <div class="row">
+    <label class="f" id="l_scale"><span class="lab">解像度（元画像比）</span><span class="v" id="scalev"></span>
+      <input id="scale" type="range" min="10" max="200" step="5" value="100"></label>
+    <label class="f" id="l_dpi"><span class="lab" id="dpilab">解像度</span><span class="v" id="dpiv"></span>
+      <select id="dpi">
+        <option value="72">72 dpi（Web・画面表示）</option>
+        <option value="144">144 dpi（画面2倍・Retina）</option>
+        <option value="150">150 dpi（一般印刷）</option>
+        <option value="300" selected>300 dpi（印刷品質）</option>
+      </select></label>
+    <label class="f" id="l_maxdim"><span class="lab">長辺の上限</span><span class="v" id="maxv"></span>
+      <input id="maxdim" type="number" min="0" step="100" value="0"></label>
+  </div>
+  <div class="row">
+    <label class="f" id="l_fmt"><span class="lab">出力形式</span><span class="v" id="fmtv"></span>
+      <select id="fmt"><option value="png">PNG（可逆／無劣化）</option><option value="jpeg">JPEG（非可逆／小さい）</option><option value="webp">WebP（非可逆／最小）</option></select></label>
+    <label class="f" id="l_q"><span class="lab">画質</span><span class="v" id="qv"></span>
+      <input id="q" type="range" min="30" max="100" step="1" value="92"></label>
+  </div>
+  <p class="hint" id="hint"></p>
+</div>
+
+<div class="panel hidden" id="est">
+  <div class="stats"><span id="estsize">推定サイズ: —</span><span id="estnote"></span></div>
+</div>
+
+<button id="go" class="hidden" disabled>変換する</button>
+
+<div class="panel hidden" id="prog">
+  <div class="bar"><i id="barfill"></i></div>
+  <div class="stats">
+    <span id="pstat">準備中…</span>
+    <span id="peta">残り —</span>
+    <span id="psize">出力 —</span>
+  </div>
+  <div id="result"></div>
+</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+// クロスオリジンのworkerScriptは new Worker() で弾かれ、pdf.jsがメインスレッド
+// fallbackに落ちて render() が返らなくなる。取得して同一オリジンのblobから起動する
+const WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const workerReady = (async () => {
+  try {
+    const code = await (await fetch(WORKER_URL)).text();
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  } catch {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_URL;   // 取得失敗時は従来どおり
+  }
+})();
+
+const fmtBytes = b => b < 1024 ? b+' B'
+  : b < 1048576 ? (b/1024).toFixed(1)+' KB'
+  : b < 1073741824 ? (b/1048576).toFixed(1)+' MB' : (b/1073741824).toFixed(2)+' GB';
+const fmtSec = s => s < 1 ? '1秒未満' : s < 60 ? Math.ceil(s)+'秒'
+  : Math.floor(s/60)+'分'+String(Math.ceil(s%60)).padStart(2,'0')+'秒';
+
+let files = [];           // {file, kind:'pdf'|'img', pages}
+let mode = null;          // 'pdf2img' | 'img2pdf'
+
+/* ---------- ファイル受け入れ ---------- */
+const drop = $('#drop'), picker = $('#picker');
+drop.onclick = e => { if (e.target.tagName !== 'BUTTON') picker.click(); };
+picker.onchange = () => add([...picker.files]);
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => {
+  e.preventDefault(); drop.classList.add('over');
+}));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => {
+  e.preventDefault(); if (t === 'drop' || e.target === drop) drop.classList.remove('over');
+}));
+drop.addEventListener('drop', e => add([...e.dataTransfer.files]));
+
+async function add(list) {
+  const incoming = [];
+  let rejected = 0;
+  for (const f of list) {
+    const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+    const isImg = f.type.startsWith('image/');
+    if (!isPdf && !isImg) { rejected++; continue; }
+    incoming.push({ file: f, kind: isPdf ? 'pdf' : 'img', pages: isImg ? 1 : 0, w: 0, h: 0 });
+  }
+  if (!incoming.length) { notice(rejected ? 'PDFか画像ファイルを入れてください' : ''); return; }
+
+  // 種類の違うものが来たら、そちらへ切り替える（無言で捨てない）
+  const newMode = incoming[0].kind === 'pdf' ? 'pdf2img' : 'img2pdf';
+  const switched = mode && mode !== newMode && files.length;
+  if (switched) files = [];
+  mode = newMode;
+  files.push(...incoming.filter(f => (mode === 'pdf2img') === (f.kind === 'pdf')));
+
+  let msg = switched ? '種類が違うため、前のファイルは置き換えました' : '';
+  if (mode === 'pdf2img' && files.length > 1) {
+    files = files.slice(0, 1);
+    msg = 'PDFは1つずつ変換します（最初の1つを使用）';
+  }
+  if (rejected) msg = (msg ? msg + ' / ' : '') + `${rejected} 件は非対応の形式のため除外しました`;
+  notice(msg);
+
+  for (const f of files) if (!f.w) await measure(f);
+  render();
+}
+
+function notice(msg) {
+  const el = $('#notice');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+// 推定サイズ計算のため、実際の寸法を取っておく
+async function measure(f) {
+  if (f.kind === 'pdf') {
+    await workerReady;
+    // PDFは1度だけ開いて使い回す。pdf.js 3.11 では destroy() すると共有workerが壊れ、
+    // 以降に開いたドキュメントの render() が永久にハングする
+    // ponytail: そのぶんPDFを差し替えても解放されない。1度に1PDFなので実害なし
+    f.doc = await pdfjsLib.getDocument({ data: await f.file.arrayBuffer() }).promise;
+    // 寸法を読むだけ。ここで page.cleanup() すると以降の render() がハングする
+    const vp = (await f.doc.getPage(1)).getViewport({ scale: 1 });
+    f.pages = f.doc.numPages; f.w = vp.width; f.h = vp.height;   // pt (=72dpi時のpx)
+  } else {
+    const bmp = await createImageBitmap(f.file);
+    f.w = bmp.width; f.h = bmp.height; bmp.close();
+  }
+}
+
+const cm = (px, dpi) => (px / dpi * 2.54).toFixed(1);
+
+// 1px あたりの推定バイト数
+const bpp = o => o.fmt === 'png' ? 1.0 : 0.45 * o.q ** 2.5;
+
+function render() {
+  const ul = $('#files'); ul.innerHTML = '';
+  files.forEach((f, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="nm"></span><span class="sz">${fmtBytes(f.file.size)}</span>
+      <button title="削除">×</button>`;
+    li.querySelector('.nm').textContent =
+      f.file.name + (f.kind === 'pdf' ? ` (${f.pages}ページ)` : '');
+    li.querySelector('button').onclick = e => {
+      e.stopPropagation(); files.splice(i, 1); if (!files.length) mode = null; render();
+    };
+    ul.appendChild(li);
+  });
+  const has = files.length > 0;
+  $('#opts').classList.toggle('hidden', !has);
+  $('#est').classList.toggle('hidden', !has);
+  $('#go').classList.toggle('hidden', !has);
+  $('#go').disabled = !has;
+  $('#go').textContent = mode === 'pdf2img' ? 'PDF → 画像に変換' : '画像 → PDFに変換';
+  syncUI();
+}
+
+/* ---------- 設定 ---------- */
+// dpi: PDF→画像の描画解像度 / scale: 画像→PDFの解像度倍率(%) / maxdim: 長辺上限px(0=無制限)
+const PRESETS = {
+  lossless: { dpi: 300, scale: 100, fmt: 'png',  q: 100, maxdim: 0 },
+  balanced: { dpi: 144, scale: 100, fmt: 'jpeg', q: 88,  maxdim: 0 },
+  small:    { dpi: 72,  scale: 60,  fmt: 'jpeg', q: 62,  maxdim: 1600 },
+};
+const FIELDS = { dpi:'#dpi', scale:'#scale', fmt:'#fmt', q:'#q', maxdim:'#maxdim' };
+let preset = 'lossless';        // 現在のプリセット名（カスタム中も「戻す」先として保持）
+let custom = false;
+
+function applyPreset(name) {
+  preset = name; custom = false;
+  Object.entries(PRESETS[name]).forEach(([k, v]) => { $(FIELDS[k]).value = v; });
+  syncUI();
+}
+$('#preset').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) applyPreset(b.dataset.p);
+};
+$('#resetp').onclick = () => applyPreset(preset);
+Object.values(FIELDS).forEach(sel => $(sel).oninput = () => { custom = true; syncUI(); });
+
+const opts = () => ({
+  dpi: +$('#dpi').value, scale: +$('#scale').value / 100, fmt: $('#fmt').value,
+  q: +$('#q').value / 100, maxdim: +$('#maxdim').value,
+});
+
+// 再エンコードなしで元バイトをそのまま埋め込めるか
+const isPassthrough = o =>
+  mode === 'img2pdf' && o.fmt === 'png' && o.scale === 1 && !o.maxdim;
+
+function syncUI() {
+  const o = opts();
+  const lossy = o.fmt !== 'png';
+
+  [...$('#preset').children].forEach(b =>
+    b.setAttribute('aria-pressed', !custom && b.dataset.p === preset));
+  $('#custbadge').classList.toggle('hidden', !custom);
+
+  // モードごとに関係ある項目だけ出す
+  $('#l_scale').classList.toggle('hidden', mode !== 'img2pdf');
+  $('#l_q').classList.toggle('off', !lossy);
+
+  const d = files.length ? outDims(files[0], o) : null;
+  const nth = mode === 'img2pdf' && files.length > 1 ? '（1枚目）' : '';
+  const px = d ? `${d.w} × ${d.h} px` + nth : '—';
+  // PDF→画像: dpiが出力px数を決める / 画像→PDF: dpiはPDF上の実寸(用紙サイズ)を決める
+  $('#dpilab').textContent = mode === 'img2pdf' ? '用紙サイズ（配置dpi）' : '解像度';
+  $('#dpiv').textContent = mode === 'img2pdf'
+    ? (d ? `${cm(d.w, o.dpi)} × ${cm(d.h, o.dpi)} cm${nth}` : '—')
+    : px;
+  $('#scalev').textContent = `${Math.round(o.scale * 100)} % → ${px}`;
+  $('#maxv').textContent = !o.maxdim ? '制限なし'
+    : d && d.capped ? `${o.maxdim} px（適用中）` : `${o.maxdim} px（未適用）`;
+  $('#fmtv').textContent = lossy ? '非可逆（軽い）' : '可逆（劣化なし）';
+  $('#qv').textContent = lossy ? Math.round(o.q * 100) : '—（可逆）';
+
+  $('#hint').textContent = mode === 'pdf2img'
+    ? (lossy ? `${o.dpi}dpi で描画し ${o.fmt === 'jpeg' ? 'JPEG' : 'WebP'} 圧縮します。画質を下げるほど軽くなります。`
+             : `${o.dpi}dpi で描画し PNG（可逆）で保存します。dpi を上げるほど鮮明・大容量です。`)
+    : (isPassthrough(o)
+        ? '画素はそのまま、劣化なしで埋め込みます（JPEGは元データを無変換で格納）。'
+        : (o.scale === 1 ? '元画像を等倍のまま、'
+                         : `元画像を ${Math.round(o.scale * 100)}% に${o.scale > 1 ? '拡大' : '縮小'}し、`)
+          + `${lossy ? (o.fmt === 'jpeg' ? 'JPEG' : 'WebP→JPEG') : 'PNG'} で再圧縮して埋め込みます。`)
+      + '　配置dpiは画質ではなくPDFの用紙寸法だけを変えます。';
+  estimate();
+}
+
+/* ---------- サイズ推定 ---------- */
+async function estimate() {
+  const o = opts();
+  if (!files.length) return;
+
+  if (mode === 'img2pdf') {
+    const srcTotal = files.reduce((a, f) => a + f.file.size, 0);
+    let t;
+    if (isPassthrough(o)) {
+      // JPEGは元ストリームをそのまま格納するので実サイズ。PNG等は可逆再圧縮されるため概算
+      // ponytail: 0.6 は経験値。変換開始後は実測平均の「見込み」が出るのでそちらが正確
+      t = files.reduce((a, f) =>
+        a + (f.file.type === 'image/jpeg' ? f.file.size : outPx(f, o) * 0.6), 0);
+      $('#estnote').textContent = files.length + ' 枚 → 1 PDF（無劣化）';
+    } else {
+      $('#estnote').textContent = files.length + ' 枚 → 1 PDF';
+      // PNG出力は元PNGの縮小相当、非可逆はピクセル数から見積もる
+      t = o.fmt === 'png'
+        ? srcTotal * Math.min(1, o.scale ** 2) * 1.1
+        : files.reduce((a, f) => a + outPx(f, o) * bpp(o), 0);
+    }
+    $('#estsize').textContent = '推定サイズ: 約 ' + fmtBytes(t + 2000 * files.length);
+  } else {
+    const f = files[0];
+    const per = outPx(f, o) * bpp(o);
+    $('#estsize').textContent =
+      `推定サイズ: 約 ${fmtBytes(per * f.pages)}（1枚 約 ${fmtBytes(per)}）`;
+    $('#estnote').textContent = `${f.pages} ページ → ${f.pages} 画像 (ZIP)`;
+  }
+}
+
+// 出力1枚あたりの寸法（dpi / 倍率 / 長辺上限 / ハードキャップを反映）
+function outDims(f, o) {
+  const want = mode === 'pdf2img' ? o.dpi / 72 : o.scale;
+  const long = Math.max(f.w, f.h);
+  let s = want;
+  if (o.maxdim) s = Math.min(s, o.maxdim / long);
+  s = Math.min(s, MAX_PX / long);
+  return { w: Math.round(f.w * s), h: Math.round(f.h * s), scale: s, capped: s < want };
+}
+const outPx = (f, o) => { const d = outDims(f, o); return d.w * d.h; };
+
+/* ---------- 変換 ---------- */
+const MAX_PX = 12000;   // ponytail: 端末メモリ保護のハードキャップ。足りなければ引き上げ
+let running = false;
+
+$('#go').onclick = async () => {
+  if (running) return;
+  running = true;
+  $('#go').disabled = true;
+  $('#prog').classList.remove('hidden');
+  $('#result').innerHTML = '';
+  try {
+    if (mode === 'pdf2img') await pdfToImages();
+    else await imagesToPdf();
+  } catch (err) {
+    $('#pstat').textContent = 'エラー: ' + err.message;
+    console.error(err);
+  }
+  running = false;
+  $('#go').disabled = false;
+};
+
+function progress(done, total, t0, bytes) {
+  $('#barfill').style.width = (done / total * 100) + '%';
+  $('#pstat').textContent = `${done} / ${total} 完了`;
+  const el = (performance.now() - t0) / 1000;
+  $('#peta').textContent = done ? '残り ' + fmtSec(el / done * (total - done)) : '残り —';
+  $('#psize').textContent = done
+    ? `出力 ${fmtBytes(bytes)}（見込み ${fmtBytes(bytes / done * total)}）`
+    : '出力 —';
+}
+
+const canvasBlob = (cv, fmt, q) =>
+  new Promise(r => cv.toBlob(r, 'image/' + fmt, fmt === 'png' ? undefined : q));
+
+async function pdfToImages() {
+  const o = opts(), f = files[0], t0 = performance.now();
+  const doc = f.doc, n = f.pages;
+  const zip = new JSZip(), base = f.file.name.replace(/\.pdf$/i, '');
+  const pad = String(n).length;
+  let bytes = 0;
+  progress(0, n, t0, 0);
+  for (let i = 1; i <= n; i++) {
+    const page = await doc.getPage(i);
+    const v1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: outDims({ w: v1.width, h: v1.height }, o).scale });
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    // intent:'print' にすると pdf.js が requestAnimationFrame を使わなくなる。
+    // 'display' のままだとタブを離れた瞬間に rAF が止まり、変換が終わらない
+    await page.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise;
+    const blob = await canvasBlob(cv, o.fmt, o.q);
+    bytes += blob.size;
+    zip.file(`${base}_${String(i).padStart(pad, '0')}.${o.fmt === 'jpeg' ? 'jpg' : o.fmt}`, blob);
+    cv.width = cv.height = 0;
+    page.cleanup();
+    progress(i, n, t0, bytes);
+    await new Promise(r => setTimeout(r));   // UIを描かせる
+  }
+  await doc.cleanup();
+  $('#pstat').textContent = '圧縮中…';
+  const out = await zip.generateAsync({ type: 'blob' });
+  offer(out, base + '_images.zip', n + ' 枚');
+}
+
+async function imagesToPdf() {
+  const { PDFDocument } = PDFLib;
+  const o = opts(), t0 = performance.now();
+  const pdf = await PDFDocument.create();
+  let bytes = 0;
+  progress(0, files.length, t0, 0);
+  for (let i = 0; i < files.length; i++) {
+    const src = files[i].file;
+    let data, type;
+    const passthrough = isPassthrough(o) && /^image\/(png|jpeg)$/.test(src.type);
+    if (passthrough) {
+      data = await src.arrayBuffer();
+      type = src.type === 'image/png' ? 'png' : 'jpg';
+    } else {
+      const bmp = await createImageBitmap(src);
+      const d = outDims({ w: bmp.width, h: bmp.height }, o);
+      const cv = document.createElement('canvas');
+      cv.width = d.w; cv.height = d.h;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      bmp.close();
+      // PDFが埋め込めるのは PNG / JPEG のみ。WebP指定時はJPEGにフォールバック
+      const fmt = o.fmt === 'png' ? 'png' : 'jpeg';
+      data = await (await canvasBlob(cv, fmt, o.q)).arrayBuffer();
+      type = fmt === 'png' ? 'png' : 'jpg';
+      cv.width = cv.height = 0;
+    }
+    bytes += data.byteLength;
+    const img = type === 'png' ? await pdf.embedPng(data) : await pdf.embedJpg(data);
+    // PDFの単位はpt(1/72inch)。指定dpiで配置した実寸を用紙サイズにする
+    const pt = 72 / o.dpi;
+    const w = img.width * pt, h = img.height * pt;
+    const page = pdf.addPage([w, h]);
+    page.drawImage(img, { x: 0, y: 0, width: w, height: h });
+    progress(i + 1, files.length, t0, bytes);
+    await new Promise(r => setTimeout(r));
+  }
+  $('#pstat').textContent = 'PDF書き出し中…';
+  const out = new Blob([await pdf.save()], { type: 'application/pdf' });
+  offer(out, (files[0].file.name.replace(/\.[^.]+$/, '') || 'output') + '.pdf',
+        files.length + ' ページ');
+}
+
+function offer(blob, name, note) {
+  $('#pstat').textContent = '完了 ' + note;
+  $('#peta').textContent = '';
+  $('#psize').textContent = '実サイズ ' + fmtBytes(blob.size);
+  const a = document.createElement('a');
+  a.className = 'dl'; a.href = URL.createObjectURL(blob); a.download = name;
+  a.textContent = '⤓ ' + name + ' をダウンロード';
+  $('#result').innerHTML = ''; $('#result').appendChild(a);
+}
+
+syncUI();
+</script>
+</body>
+</html>
