@@ -165,7 +165,7 @@ let mode = null;          // 'pdf2img' | 'img2pdf'
 /* ---------- ファイル受け入れ ---------- */
 const drop = $('#drop'), picker = $('#picker');
 drop.onclick = e => { if (e.target.tagName !== 'BUTTON') picker.click(); };
-picker.onchange = () => add([...picker.files]);
+picker.onchange = () => { add([...picker.files]); picker.value = ''; };   // 同じファイルを再選択しても発火させる
 ['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => {
   e.preventDefault(); drop.classList.add('over');
 }));
@@ -175,6 +175,7 @@ picker.onchange = () => add([...picker.files]);
 drop.addEventListener('drop', e => add([...e.dataTransfer.files]));
 
 async function add(list) {
+  if (running) { notice('変換中です。終わってから追加してください'); return; }
   const incoming = [];
   let rejected = 0;
   for (const f of list) {
@@ -190,13 +191,20 @@ async function add(list) {
   const switched = mode && mode !== newMode && files.length;
   if (switched) files = [];
   mode = newMode;
-  files.push(...incoming.filter(f => (mode === 'pdf2img') === (f.kind === 'pdf')));
+  const same = incoming.filter(f => (mode === 'pdf2img') === (f.kind === 'pdf'));
+  const mixed = incoming.length - same.length;
 
   let msg = switched ? '種類が違うため、前のファイルは置き換えました' : '';
-  if (mode === 'pdf2img' && files.length > 1) {
-    files = files.slice(0, 1);
-    msg = 'PDFは1つずつ変換します（最初の1つを使用）';
+  if (mode === 'pdf2img') {
+    // PDFは1つずつ。新しく入れたものに差し替える
+    if (files.length && !switched) msg = 'PDFを差し替えました';
+    if (same.length > 1) msg = 'PDFは1つずつ変換します（最初の1つを使用）';
+    files = [same[0]];
+  } else {
+    if (files.length) msg = `${same.length} 枚追加しました（合計 ${files.length + same.length} 枚）`;
+    files.push(...same);   // 画像は追加していく
   }
+  if (mixed) msg = (msg ? msg + ' / ' : '') + `PDFと画像は混ぜられないため ${mixed} 件を除外しました`;
   if (rejected) msg = (msg ? msg + ' / ' : '') + `${rejected} 件は非対応の形式のため除外しました`;
   notice(msg);
 
@@ -241,11 +249,13 @@ function render() {
     li.querySelector('.nm').textContent =
       f.file.name + (f.kind === 'pdf' ? ` (${f.pages}ページ)` : '');
     li.querySelector('button').onclick = e => {
-      e.stopPropagation(); files.splice(i, 1); if (!files.length) mode = null; render();
+      e.stopPropagation(); if (running) return; files.splice(i, 1); if (!files.length) mode = null; render();
     };
     ul.appendChild(li);
   });
   const has = files.length > 0;
+  // ファイルが変わったら前回の結果は古いので消す
+  if (!running) { $('#prog').classList.add('hidden'); $('#result').innerHTML = ''; }
   $('#opts').classList.toggle('hidden', !has);
   $('#est').classList.toggle('hidden', !has);
   $('#go').classList.toggle('hidden', !has);
@@ -484,6 +494,7 @@ function offer(blob, name, note) {
   a.className = 'dl'; a.href = URL.createObjectURL(blob); a.download = name;
   a.textContent = '⤓ ' + name + ' をダウンロード';
   $('#result').innerHTML = ''; $('#result').appendChild(a);
+  a.click();   // 自動でダウンロード開始。リンクは再ダウンロード用に残す
 }
 
 syncUI();
